@@ -1,0 +1,88 @@
+### Логин сотрудника
+# @name loginEmployee
+POST http://localhost:3000/auth/login
+Content-Type: application/json
+
+{ "email": "ivanov@corp.ru", "password": "password123" }
+
+### Логин руководителя
+# @name loginManager
+POST http://localhost:3000/auth/login
+Content-Type: application/json
+
+{ "email": "sidorov@corp.ru", "password": "password123" }
+
+### Неверный пароль -> 401
+POST http://localhost:3000/auth/login
+Content-Type: application/json
+
+{ "email": "ivanov@corp.ru", "password": "wrong-password" }
+
+### Кто я (нужен токен)
+GET http://localhost:3000/auth/me
+Authorization: Bearer {{loginEmployee.response.body.accessToken}}
+
+### Без токена -> 401
+GET http://localhost:3000/auth/me
+
+### Маршрут только для руководителя, зовём сотрудником -> 403
+GET http://localhost:3000/auth/manager-check
+Authorization: Bearer {{loginEmployee.response.body.accessToken}}
+
+### Он же руководителем -> 200
+GET http://localhost:3000/auth/manager-check
+Authorization: Bearer {{loginManager.response.body.accessToken}}
+
+### ---------- ЗАЯВКИ ----------
+
+### Список: фильтры, поиск, пагинация
+GET http://localhost:3000/requests?status=PENDING&type=TRIP&page=1&limit=20
+Authorization: Bearer {{loginEmployee.response.body.accessToken}}
+
+### Создать заявку (всегда рождается черновиком)
+# @name created
+POST http://localhost:3000/requests
+Content-Type: application/json
+Authorization: Bearer {{loginEmployee.response.body.accessToken}}
+
+{ "title": "Закупка клавиатур", "type": "PURCHASE", "amount": 24000, "description": "Взамен изношенных" }
+
+### Карточка заявки с историей решений
+GET http://localhost:3000/requests/{{created.response.body.id}}
+Authorization: Bearer {{loginEmployee.response.body.accessToken}}
+
+### Правило 1: редактировать может только автор и только DRAFT
+PATCH http://localhost:3000/requests/{{created.response.body.id}}
+Content-Type: application/json
+Authorization: Bearer {{loginEmployee.response.body.accessToken}}
+
+{ "amount": 26000 }
+
+### Правило 2: отправить на согласование (DRAFT -> PENDING)
+POST http://localhost:3000/requests/{{created.response.body.id}}/submit
+Authorization: Bearer {{loginEmployee.response.body.accessToken}}
+
+### Правило 7: повторная отправка -> 409
+POST http://localhost:3000/requests/{{created.response.body.id}}/submit
+Authorization: Bearer {{loginEmployee.response.body.accessToken}}
+
+### Правило 3: сотрудник пытается согласовать -> 403
+POST http://localhost:3000/requests/{{created.response.body.id}}/decision
+Content-Type: application/json
+Authorization: Bearer {{loginEmployee.response.body.accessToken}}
+
+{ "action": "APPROVE" }
+
+### Правило 6: отклонение без комментария -> 400
+POST http://localhost:3000/requests/{{created.response.body.id}}/decision
+Content-Type: application/json
+Authorization: Bearer {{loginManager.response.body.accessToken}}
+
+{ "action": "REJECT" }
+
+### Руководитель согласует чужую заявку -> 200
+POST http://localhost:3000/requests/{{created.response.body.id}}/decision
+Content-Type: application/json
+Authorization: Bearer {{loginManager.response.body.accessToken}}
+
+{ "action": "APPROVE", "comment": "Согласовано" }
